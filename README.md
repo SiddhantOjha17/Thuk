@@ -428,6 +428,7 @@ point at the Postgres service container defined in `.github/workflows/ci.yml`.
 | `DB_SSL` | Yes | `true` for Supabase, `false` for local Docker |
 | `REDIS_URL` | Yes | Upstash → database page → Redis URL |
 | `GROQ_API_KEY` | Yes | console.groq.com → API Keys |
+| `ANTHROPIC_API_KEY` | No | platform.claude.com. Claude Haiku is used first when set |
 | `GEMINI_API_KEY` | Yes | aistudio.google.com/apikey |
 | `OPENAI_API_KEY` | Yes | platform.openai.com → API keys |
 | `JWT_SECRET` | Yes | `python -c "import secrets; print(secrets.token_hex(32))"` |

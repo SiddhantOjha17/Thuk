@@ -28,6 +28,7 @@ dependencies = [
     "langchain-openai>=0.2.14",
     "langchain-groq>=0.2.0",
     "langchain-google-genai>=2.0.0",
+    "langchain-anthropic>=1.9.3",
     
     # Auth
     "bcrypt>=4.2.0",

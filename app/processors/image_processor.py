@@ -8,11 +8,12 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
+from app.llm.factory import claude_llm
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
-# Tried in order: free-tier models are regularly "overloaded", usually not all at once.
+# Claude Haiku goes first when configured, then these in order: free-tier models are regularly "overloaded", usually not all at once.
 # The lite models come first: they are fast and read the test screenshots without errors.
 _GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash")
 _PER_MODEL_TIMEOUT_SECS = 40
@@ -80,13 +81,15 @@ def _mime_type(data: bytes) -> str:
 
 
 class ImageProcessor:
-    """Gemini vision models with fallbacks, ending with OpenAI if it is configured."""
+    """Claude, then Gemini vision models, then OpenAI, using whichever are configured."""
 
     def __init__(self, user=None):
         self._settings = get_settings()
 
     def _llm(self):
         models = []
+        if self._settings.anthropic_api_key:
+            models.append(claude_llm(timeout=_PER_MODEL_TIMEOUT_SECS, max_retries=1))
         if self._settings.gemini_api_key:
             from langchain_google_genai import ChatGoogleGenerativeAI
 
@@ -113,7 +116,7 @@ class ImageProcessor:
                 )
             )
         if not models:
-            raise RuntimeError("No LLM provider configured. Set GEMINI_API_KEY or OPENAI_API_KEY.")
+            raise RuntimeError("No LLM provider configured. Set ANTHROPIC_API_KEY, GEMINI_API_KEY or OPENAI_API_KEY.")
         first, *rest = [m.with_structured_output(StatementExtraction) for m in models]
         return first.with_fallbacks(rest)
 

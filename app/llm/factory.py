@@ -1,8 +1,9 @@
 """LLM provider factory with automatic fallback chain.
 
 Provider priority:
-  1. Gemini gemini-3.6-flash  — primary, free, structured output supported
-  2. OpenAI gpt-4o-mini        — fallback, paid (minimal cost)
+  1. Claude claude-haiku-5-5  — primary when ANTHROPIC_API_KEY is set, paid
+  2. Gemini gemini-3.6-flash  — primary otherwise, fallback for Claude
+  3. OpenAI gpt-4o-mini       — used when neither key is set
 
 Groq's current free models (compound-mini, compound) do not support
 tool calling / structured output which we require, so they are not used.
@@ -42,8 +43,43 @@ def content_to_text(content) -> str:
     return str(content)
 
 
+CLAUDE_MODEL = "claude-haiku-5-5"
+
+
+def claude_llm(effort: str = "low", timeout: float = 60, max_retries: int = 2) -> BaseChatModel:
+    """Claude Haiku. It rejects `temperature`, so none is set."""
+    from langchain_anthropic import ChatAnthropic
+
+    return ChatAnthropic(
+        api_key=get_settings().anthropic_api_key,
+        model=CLAUDE_MODEL,
+        max_tokens=16000,  # thinking counts toward this, and a long statement is large
+        output_config={"effort": effort},
+        timeout=timeout,
+        max_retries=max_retries,
+    )
+
+
+def _with_claude(claude: BaseChatModel, make_other) -> BaseChatModel:
+    """Claude first, falling back to Gemini/OpenAI if one of them is configured.
+
+    `.with_structured_output()` on the result applies to every model in the chain.
+    """
+    settings = get_settings()
+    if not (settings.gemini_api_key or settings.openai_api_key):
+        return claude
+    return claude.with_fallbacks([make_other()])
+
+
 def get_llm(task: str = ModelTask.FAST) -> BaseChatModel:
     """Return the best available LLM for the given task."""
+    if get_settings().anthropic_api_key:
+        effort = "medium" if task == ModelTask.SMART else "low"
+        return _with_claude(claude_llm(effort), lambda: _get_other_llm(task))
+    return _get_other_llm(task)
+
+
+def _get_other_llm(task: str) -> BaseChatModel:
     settings = get_settings()
 
     if settings.gemini_api_key:
@@ -75,12 +111,19 @@ def get_llm(task: str = ModelTask.FAST) -> BaseChatModel:
         )
 
     raise RuntimeError(
-        "No LLM provider configured. Set GEMINI_API_KEY or OPENAI_API_KEY."
+        "No LLM provider configured. Set ANTHROPIC_API_KEY, GEMINI_API_KEY or OPENAI_API_KEY."
     )
 
 
 def get_response_llm() -> BaseChatModel:
-    """Slightly warmer model for natural-sounding query responses."""
+    """Model for natural-sounding query responses."""
+    if get_settings().anthropic_api_key:
+        return _with_claude(claude_llm(), _get_other_response_llm)
+    return _get_other_response_llm()
+
+
+def _get_other_response_llm() -> BaseChatModel:
+    """Slightly warmer than the default."""
     settings = get_settings()
 
     if settings.gemini_api_key:
