@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import String, and_, func, select
+from sqlalchemy import DateTime, String, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -19,6 +19,7 @@ from app.database.models import (
     Split,
     User,
 )
+from app.utils.merchant import merchant_key
 
 # ============== User / Auth Operations ==============
 
@@ -157,6 +158,8 @@ async def create_expense(
     tags: list[str] | None = None,
 ) -> Expense:
     """Create a new expense."""
+    metadata = dict(metadata or {})
+    metadata.setdefault("merchant_key", merchant_key(description))
     expense = Expense(
         user_id=user_id,
         amount=amount,
@@ -165,13 +168,44 @@ async def create_expense(
         category_id=category_id,
         source_type=source_type.value,
         expense_date=expense_date or date.today(),
-        metadata_=metadata or {},
+        metadata_=metadata,
         payment_method=payment_method,
         tags=tags or [],
     )
     db.add(expense)
     await db.flush()
     return expense
+
+
+def set_expense_category(expense: Expense, category_id: uuid.UUID | None) -> None:
+    """Change a category, recording when, so the latest choice is what gets learned."""
+    expense.category_id = category_id
+    expense.metadata_ = {
+        **(expense.metadata_ or {}),
+        "category_set_at": datetime.now(UTC).isoformat(),
+    }
+
+
+async def get_learned_category_id(
+    db: AsyncSession, user_id: uuid.UUID, key: str | None
+) -> uuid.UUID | None:
+    """The category most recently used for this merchant, if any."""
+    if not key:
+        return None
+    chosen_at = func.coalesce(
+        Expense.metadata_["category_set_at"].astext.cast(DateTime(timezone=True)),
+        Expense.created_at,
+    )
+    return await db.scalar(
+        select(Expense.category_id)
+        .where(
+            Expense.user_id == user_id,
+            Expense.category_id.is_not(None),
+            Expense.metadata_["merchant_key"].astext == key,
+        )
+        .order_by(chosen_at.desc())
+        .limit(1)
+    )
 
 
 async def get_user_expenses(

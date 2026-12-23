@@ -99,6 +99,8 @@ async def update_expense(
     db: AsyncSession = Depends(get_db),
 ):
     """Update any field of an expense."""
+    from app.database import crud
+
     result = await db.execute(
         select(Expense)
         .options(selectinload(Expense.category))
@@ -115,7 +117,7 @@ async def update_expense(
     if body.description is not None:
         expense.description = body.description
     if body.category_id is not None:
-        expense.category_id = body.category_id
+        crud.set_expense_category(expense, body.category_id)
     if body.expense_date is not None:
         expense.expense_date = body.expense_date
     if body.payment_method is not None:

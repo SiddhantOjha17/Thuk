@@ -2,7 +2,9 @@
 
 import asyncio
 import re
+import uuid
 import weakref
+from datetime import timedelta
 from typing import Annotated
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -19,8 +21,10 @@ from app.agents.intent_classifier import IntentClassifier
 from app.agents.recurring_agent import RecurringAgent
 from app.agents.split_agent import SplitAgent
 from app.agents.text2sql_agent import Text2SQLAgent
+from app.database import crud
 from app.memory.redis_store import store
 from app.processors.text_parser import Intent, ParsedMessage, get_instant_intent
+from app.services import importer
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -52,6 +56,7 @@ class AgentState(TypedDict):
     user: object
     db: AsyncSession
     source_type: str
+    import_id: uuid.UUID | None
 
 
 # Cache compiled SupervisorAgent instances per user UUID.
@@ -92,11 +97,6 @@ class SupervisorAgent:
         """Parse message and determine routing."""
         msg = state["user_message"]
 
-        # 1. Intercept pending category resolution — user is picking a category
-        if await store.get_flag(str(self.user.id), "pending_expense"):
-            state["parsed"] = ParsedMessage(intent=Intent.RESOLVE_CATEGORY, raw_text=msg)
-            return state
-
         # 2. Intercept pending delete confirmation — user replied yes/no to "are you sure?"
         if await store.get_flag(str(self.user.id), "pending_delete"):
             state["parsed"] = ParsedMessage(intent=Intent.DELETE_EXPENSE, raw_text=msg)
@@ -105,6 +105,12 @@ class SupervisorAgent:
         # 2b. Intercept pending partial-payment debt selection — user is picking which debt
         if await store.get_flag(str(self.user.id), "pending_settle"):
             state["parsed"] = ParsedMessage(intent=Intent.RESOLVE_SETTLE, raw_text=msg)
+            return state
+
+        # 2c. A bare category name answering a recent category card. Exact matches only,
+        # so an ordinary message is never swallowed.
+        if await self._pending_category_reply(state["db"], msg):
+            state["parsed"] = ParsedMessage(intent=Intent.RESOLVE_CATEGORY, raw_text=msg)
             return state
 
         # 3. Instant fast-path for unambiguous commands — no LLM call
@@ -118,6 +124,16 @@ class SupervisorAgent:
         parsed = await self.intent_classifier.classify(msg, history)
         state["parsed"] = parsed
         return state
+
+    async def _pending_category_reply(self, db: AsyncSession, msg: str):
+        """Return (card, category) if `msg` names a category for a recent chat card."""
+        category = await crud.get_category_by_name(db, self.user.id, msg.strip())
+        if not category:
+            return None
+        cards = await importer.get_open_imports(
+            db, self.user.id, source="chat", within=timedelta(minutes=10)
+        )
+        return (cards[-1], category) if cards else None
 
     def get_next_agent(self, state: AgentState) -> str:
         """Determine which agent should handle the message."""
@@ -156,7 +172,7 @@ class SupervisorAgent:
         # We need history for contextual category detection
         history_dicts = await store.get_history(str(self.user.id), limit=6)
 
-        response = await self.expense_agent.add_expense(
+        response, state["import_id"] = await self.expense_agent.add_expense(
             db=state["db"],
             user=state["user"],
             parsed=state["parsed"],
@@ -174,20 +190,13 @@ class SupervisorAgent:
         return state
 
     async def handle_expense_category_resolve(self, state: AgentState) -> AgentState:
-        """Handle resolving an ambiguous category."""
-        response = await self.expense_agent.resolve_pending(
-            db=state["db"],
-            user=state["user"],
-            reply_text=state["user_message"],
-        )
-
-        # Check budget warning if expense added
-        if "Added expense" in response:
-            warning = await self.budget_agent.check_budget(state["db"], state["user"])
-            if warning:
-                response += f"\n\n{warning}"
-
-        state["response"] = response
+        """Apply a category named in reply to a category card."""
+        pending = await self._pending_category_reply(state["db"], state["user_message"])
+        if pending and await importer.assign_category(state["db"], pending[0], 0, pending[1]):
+            state["response"] = f"Updated expense: filed under {pending[1].name}."
+            state["import_id"] = pending[0].id
+        else:
+            state["response"] = "Tap a category on the card, or say e.g. 'move it to Food'."
         return state
 
     async def handle_expense_delete(self, state: AgentState) -> AgentState:
@@ -462,7 +471,7 @@ class SupervisorAgent:
         message: str,
         db: AsyncSession,
         source_type: str = "text",
-    ) -> str:
+    ) -> tuple[str, uuid.UUID | None]:
         """Process a message through the agent system.
 
         Args:
@@ -471,7 +480,7 @@ class SupervisorAgent:
             source_type: Source of the message (text/image/voice)
 
         Returns:
-            Response message
+            Response message, and the id of a card to show with it
         """
         try:
             # Load history
@@ -491,6 +500,7 @@ class SupervisorAgent:
                 "user": self.user,
                 "db": db,
                 "source_type": source_type,
+                "import_id": None,
             }
 
             # 30-second timeout for the entire agent workflow
@@ -502,12 +512,12 @@ class SupervisorAgent:
             await store.add_message(str(self.user.id), "user", message)
             await store.add_message(str(self.user.id), "assistant", response_text)
 
-            return response_text
+            return response_text, result.get("import_id")
         except asyncio.TimeoutError:
             logger.error("Agent workflow timed out", user_id=str(self.user.id))
             await db.rollback()
-            return "The request took too long to process. Please try again."
+            return "The request took too long to process. Please try again.", None
         except Exception as e:
             logger.error("Error in agent workflow", error=str(e), user_id=str(self.user.id), exc_info=True)
             await db.rollback()
-            return "Sorry, I encountered an internal error processing your request."
+            return "Sorry, I encountered an internal error processing your request.", None

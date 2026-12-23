@@ -27,6 +27,12 @@
 		3573150030459C6A00AB490D /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357314E630459C6A00AB490D /* Models.swift */; };
 		3573150130459C6A00AB490D /* TransactionRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357314CF30459C6A00AB490D /* TransactionRow.swift */; };
 		3573150230459C6A00AB490D /* ExpensesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357314DA30459C6A00AB490D /* ExpensesViewModel.swift */; };
+		A1B2C3D4E5F60718293A4B5D /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* SettingsView.swift */; };
+		A1B2C3D4E5F60718293A4B5F /* CategoryManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5E /* CategoryManagementView.swift */; };
+		A1B2C3D4E5F60718293A4B61 /* RecurringExpensesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B60 /* RecurringExpensesView.swift */; };
+		A1B2C3D4E5F60718293A4B63 /* DebtDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B62 /* DebtDetailView.swift */; };
+		A1B2C3D4E5F60718293A4B71 /* ImportCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B70 /* ImportCardView.swift */; };
+		A1B2C3D4E5F60718293A4B65 /* ExpenseDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B64 /* ExpenseDetailView.swift */; };
 		357315053045AFE800AB490D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 357315043045AFE800AB490D /* Assets.xcassets */; };
 		C8D3F1B4CD06CF26356BB4BE /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22A99F453D8002C1DB22A15C /* ShareViewController.swift */; };
 		B41029D56D2FFB6640EC71C5 /* MainInterface.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = EF5E2D2361124F3FFABBFF51 /* MainInterface.storyboard */; };
@@ -57,6 +63,12 @@
 		357314E930459C6A00AB490D /* ThukApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThukApp.swift; sourceTree = "<group>"; };
 		357314EA30459C6A00AB490D /* Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Extensions.swift; sourceTree = "<group>"; };
 		357314EB30459C6A00AB490D /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5C /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5E /* CategoryManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryManagementView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B60 /* RecurringExpensesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecurringExpensesView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B62 /* DebtDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebtDetailView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B70 /* ImportCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportCardView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B64 /* ExpenseDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpenseDetailView.swift; sourceTree = "<group>"; };
 		357315043045AFE800AB490D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		22A99F453D8002C1DB22A15C /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		EF5E2D2361124F3FFABBFF51 /* MainInterface.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = MainInterface.storyboard; sourceTree = "<group>"; };
@@ -150,6 +162,7 @@
 			children = (
 				357314D530459C6A00AB490D /* ChatView.swift */,
 				357314D630459C6A00AB490D /* ChatViewModel.swift */,
+				A1B2C3D4E5F60718293A4B70 /* ImportCardView.swift */,
 			);
 			path = Chat;
 			sourceTree = "<group>";
@@ -160,6 +173,7 @@
 				357314D830459C6A00AB490D /* AddExpenseView.swift */,
 				357314D930459C6A00AB490D /* ExpenseListView.swift */,
 				357314DA30459C6A00AB490D /* ExpensesViewModel.swift */,
+				A1B2C3D4E5F60718293A4B64 /* ExpenseDetailView.swift */,
 			);
 			path = Expenses;
 			sourceTree = "<group>";
@@ -184,8 +198,19 @@
 			isa = PBXGroup;
 			children = (
 				357314E030459C6A00AB490D /* WalletView.swift */,
+				A1B2C3D4E5F60718293A4B62 /* DebtDetailView.swift */,
 			);
 			path = Wallet;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F60718293A4B66 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F60718293A4B5C /* SettingsView.swift */,
+				A1B2C3D4E5F60718293A4B5E /* CategoryManagementView.swift */,
+				A1B2C3D4E5F60718293A4B60 /* RecurringExpensesView.swift */,
+			);
+			path = Settings;
 			sourceTree = "<group>";
 		};
 		357314E330459C6A00AB490D /* Features */ = {
@@ -197,6 +222,7 @@
 				357314DD30459C6A00AB490D /* Home */,
 				357314DF30459C6A00AB490D /* Insights */,
 				357314E130459C6A00AB490D /* Wallet */,
+				A1B2C3D4E5F60718293A4B66 /* Settings */,
 				357314E230459C6A00AB490D /* RootView.swift */,
 			);
 			path = Features;
@@ -347,6 +373,7 @@
 				357314F730459C6A00AB490D /* ChatView.swift in Sources */,
 				357314F830459C6A00AB490D /* InsightsView.swift in Sources */,
 				357314F930459C6A00AB490D /* ChatViewModel.swift in Sources */,
+				A1B2C3D4E5F60718293A4B71 /* ImportCardView.swift in Sources */,
 				357314FA30459C6A00AB490D /* ThukApp.swift in Sources */,
 				357314FB30459C6A00AB490D /* Theme.swift in Sources */,
 				357314FC30459C6A00AB490D /* AuthView.swift in Sources */,
@@ -356,6 +383,11 @@
 				3573150030459C6A00AB490D /* Models.swift in Sources */,
 				3573150130459C6A00AB490D /* TransactionRow.swift in Sources */,
 				3573150230459C6A00AB490D /* ExpensesViewModel.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5D /* SettingsView.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5F /* CategoryManagementView.swift in Sources */,
+				A1B2C3D4E5F60718293A4B61 /* RecurringExpensesView.swift in Sources */,
+				A1B2C3D4E5F60718293A4B63 /* DebtDetailView.swift in Sources */,
+				A1B2C3D4E5F60718293A4B65 /* ExpenseDetailView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

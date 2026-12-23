@@ -125,7 +125,11 @@ struct ExpenseListView: View {
             ForEach(viewModel.grouped, id: \.key) { group in
                 Section {
                     ForEach(group.expenses) { expense in
-                        TransactionRow(expense: expense)
+                        NavigationLink {
+                            ExpenseDetailView(expenseId: expense.id, viewModel: viewModel)
+                        } label: {
+                            TransactionRow(expense: expense)
+                        }
                             .listRowBackground(Color.thukSurface)
                             .listRowInsets(.init(top: 10, leading: 16, bottom: 10, trailing: 16))
                             .onAppear { viewModel.loadMoreIfNeeded(currentItem: expense) }

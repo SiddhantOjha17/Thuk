@@ -4,8 +4,8 @@ import PhotosUI
 struct ChatView: View {
     /// When non-nil the view is presented as a sheet and shows a Done button.
     var onDismiss: (() -> Void)? = nil
-    @State private var viewModel = ChatViewModel()
-    @State private var photoItem: PhotosPickerItem?
+    @Environment(ChatViewModel.self) private var viewModel
+    @State private var photoItems: [PhotosPickerItem] = []
     @State private var isHoldingMic = false
     @FocusState private var inputFocused: Bool
 
@@ -30,15 +30,19 @@ struct ChatView: View {
                 }
             }
         }
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            photoItems = []
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    await viewModel.sendImage(data)
+                // One at a time, so overlapping screenshots are de-duplicated.
+                for item in items {
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        await viewModel.sendImage(data)
+                    }
                 }
-                photoItem = nil
             }
         }
+        .task { await viewModel.loadOpenImports() }
     }
 
     // MARK: - Message list
@@ -52,8 +56,11 @@ struct ChatView: View {
                             .padding(.top, 60)
                     }
                     ForEach(viewModel.messages) { msg in
-                        MessageBubble(message: msg)
-                            .id(msg.id)
+                        VStack(spacing: 8) {
+                            if !msg.content.isEmpty { MessageBubble(message: msg) }
+                            if let card = msg.card { ImportCardView(card: card, viewModel: viewModel) }
+                        }
+                        .id(msg.id)
                     }
                     if viewModel.isLoading {
                         ThinkingBubble()
@@ -79,17 +86,19 @@ struct ChatView: View {
     // MARK: - Input bar
 
     private var inputBar: some View {
-        VStack(spacing: 0) {
+        @Bindable var viewModel = viewModel
+        return VStack(spacing: 0) {
             Divider().background(Color.thukSurfaceHi)
 
             HStack(alignment: .bottom, spacing: 10) {
                 // Photo picker
-                PhotosPicker(selection: $photoItem, matching: .images) {
+                PhotosPicker(selection: $photoItems, maxSelectionCount: 5, matching: .images) {
                     Image(systemName: "camera")
                         .font(.system(size: 20, weight: .medium))
                         .foregroundStyle(Color.thukSecondary)
                         .frame(width: 36, height: 36)
                 }
+                .disabled(viewModel.isLoading)
 
                 // Text input
                 ZStack(alignment: .leading) {

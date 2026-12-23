@@ -135,7 +135,6 @@ CONTEXTUAL REPLIES — use conversation history:
 - "yes" after "are you sure you want to delete?" → DELETE_EXPENSE
 - "no" / "cancel" after any confirmation → UNKNOWN (let it fall through gracefully)
 - "actually make it 600" after adding an expense → EDIT_EXPENSE
-- A number like "3" or a word like "food" after a category-selection prompt → RESOLVE_CATEGORY
 
 FOR BANK SCREENSHOTS (message starts with "[From bank transaction screenshot]"):
 - Always ADD_EXPENSE. Extract the merchant/description and amount.
@@ -156,7 +155,7 @@ FOR TAGS (ADD_EXPENSE only):
 SUPPORTED INTENTS: ADD_EXPENSE, QUERY_EXPENSES, EDIT_EXPENSE, SPLIT_PAYMENT, CHECK_DEBTS,
 SETTLE_DEBT, ADD_CATEGORY, LIST_CATEGORIES, DELETE_EXPENSE, SET_BUDGET, CHECK_BUDGET,
 ADD_RECURRING, LIST_RECURRING, STOP_RECURRING,
-EXPORT_EXPENSES, RESOLVE_CATEGORY, HELP, CLARIFY, UNKNOWN"""
+EXPORT_EXPENSES, HELP, CLARIFY, UNKNOWN"""
 
         messages = [SystemMessage(content=system_prompt)]
 

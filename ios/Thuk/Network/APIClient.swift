@@ -124,20 +124,32 @@ final class APIClient {
         try await uploadFile(audioData, path: "/api/chat/voice", mimeType: "audio/m4a", filename: "voice.m4a")
     }
 
-    func uploadImage(_ imageData: Data) async throws -> ChatResponse {
-        try await uploadFile(imageData, path: "/api/chat/image", mimeType: "image/jpeg", filename: "receipt.jpg")
+    /// `uploadId` lets the server recognise a retry, so nothing is saved twice.
+    func uploadImage(_ imageData: Data, uploadId: UUID = UUID()) async throws -> ChatResponse {
+        try await uploadFile(
+            imageData, path: "/api/chat/image", mimeType: "image/jpeg", filename: "receipt.jpg",
+            fields: ["upload_id": uploadId.uuidString, "local_date": Date.now.isoDate],
+            timeout: 120   // reading a long statement takes a while
+        )
     }
 
-    private func uploadFile(_ data: Data, path: String, mimeType: String, filename: String) async throws -> ChatResponse {
+    private func uploadFile(
+        _ data: Data, path: String, mimeType: String, filename: String,
+        fields: [String: String] = [:], timeout: TimeInterval = 60, retry: Bool = true
+    ) async throws -> ChatResponse {
         let boundary = UUID().uuidString
         var request = URLRequest(url: kBaseURL.appendingPathComponent(path))
         request.httpMethod = "POST"
+        request.timeoutInterval = timeout
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         if let token = accessToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
         var body = Data()
+        for (name, value) in fields {
+            body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".data(using: .utf8)!)
+        }
         body.append("--\(boundary)\r\n".data(using: .utf8)!)
         body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)
         body.append("Content-Type: \(mimeType)\r\n\r\n".data(using: .utf8)!)
@@ -147,7 +159,19 @@ final class APIClient {
 
         let (respData, response) = try await sendWithWakeupRetry(request)
         guard let http = response as? HTTPURLResponse else { throw APIError.noData }
+
+        // Access tokens last 15 minutes, so an upload is often the first call to notice.
+        if http.statusCode == 401 && retry, let newToken = try? await sharedRefresh() {
+            accessToken = newToken
+            return try await uploadFile(
+                data, path: path, mimeType: mimeType, filename: filename,
+                fields: fields, timeout: timeout, retry: false
+            )
+        }
         guard 200..<300 ~= http.statusCode else {
+            if http.statusCode == 422, let error = try? decoder.decode(ErrorBody.self, from: respData) {
+                throw APIError.rejected(error.detail)
+            }
             throw APIError.serverError(http.statusCode)
         }
         return try decoder.decode(ChatResponse.self, from: respData)

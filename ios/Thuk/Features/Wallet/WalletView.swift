@@ -5,14 +5,15 @@ struct WalletView: View {
     @State private var budget: BudgetResponse?
 
     @State private var debtSummary: DebtSummary?
-    @State private var categories: [CategoryResponse] = []
     @State private var isLoading = true
     @State private var showBudgetEditor = false
-    @State private var showAddCategory = false
     @State private var errorMessage: String?
     @State private var exportURL: URL?
     @State private var showShareSheet = false
     @State private var isExporting = false
+    @State private var showSettings = false
+    @State private var selectedDebtPerson: String = ""
+    @State private var showDebtDetail = false
 
     var body: some View {
         NavigationStack {
@@ -23,9 +24,7 @@ struct WalletView: View {
                     VStack(spacing: 20) {
                         budgetSection
                         debtsSection
-                        categoriesSection
                         exportSection
-                        logoutSection
                     }
                     .padding(.bottom, 32)
                 }
@@ -33,6 +32,16 @@ struct WalletView: View {
             }
             .navigationTitle("Wallet")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .tint(Color.thukSecondary)
+                }
+            }
         }
         .onAppear { Task { await load() } }
         .onReceive(NotificationCenter.default.publisher(for: .dataDidChange)) { _ in
@@ -41,8 +50,11 @@ struct WalletView: View {
         .sheet(isPresented: $showBudgetEditor) {
             BudgetEditorView(current: budget) { await load() }
         }
-        .sheet(isPresented: $showAddCategory) {
-            AddCategoryView { await load() }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
+        .sheet(isPresented: $showDebtDetail) {
+            DebtDetailView(personName: selectedDebtPerson) { await load() }
         }
     }
 
@@ -142,9 +154,14 @@ struct WalletView: View {
                 }
             } else if let debts = debtSummary?.debts, !debts.isEmpty {
                 ForEach(debts) { debt in
-                    DebtRow(debt: debt) {
-                        await settleDebt(debt)
-                    }
+                    DebtRow(
+                        debt: debt,
+                        onTap: {
+                            selectedDebtPerson = debt.personName
+                            showDebtDetail = true
+                        },
+                        onSettle: { await settleDebt(debt) }
+                    )
                 }
             } else {
                 Text("No pending debts.")
@@ -158,55 +175,7 @@ struct WalletView: View {
         .padding(.horizontal, 20)
     }
 
-    // MARK: - Categories
-
-    private var categoriesSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Categories")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                Spacer()
-                Button {
-                    showAddCategory = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.thukAccent)
-                }
-            }
-
-            let columns = [GridItem(.adaptive(minimum: 80), spacing: 12)]
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(categories) { cat in
-                    CategoryPill(category: cat) {
-                        await deleteCategory(cat)
-                    }
-                }
-            }
-        }
-        .padding(20)
-        .surfaceCard()
-        .padding(.horizontal, 20)
-    }
-
     // MARK: - Export
-
-    private var logoutSection: some View {
-        Button {
-            api.logout()
-        } label: {
-            Text("Sign out")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Color.thukDanger)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(Color.thukSurface)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 20)
-    }
 
     private var exportSection: some View {
         Button { exportCSV() } label: {
@@ -242,10 +211,8 @@ struct WalletView: View {
         isLoading = true
         async let b  = fetchBudget()
         async let d  = fetchDebts()
-        async let c  = fetchCategories()
         budget      = await b
         debtSummary = await d
-        categories  = await c
         isLoading   = false
     }
 
@@ -255,16 +222,6 @@ struct WalletView: View {
             await load()
         } catch {
             errorMessage = "Could not settle debt."
-        }
-    }
-
-    private func deleteCategory(_ cat: CategoryResponse) async {
-        guard !cat.isDefault else { return }
-        do {
-            try await api.requestNoBody("/api/categories/\(cat.id)", method: "DELETE")
-            categories.removeAll { $0.id == cat.id }
-        } catch {
-            errorMessage = "Could not delete category."
         }
     }
 
@@ -292,15 +249,13 @@ struct WalletView: View {
     private func fetchDebts() async -> DebtSummary? {
         try? await api.request("/api/debts")
     }
-    private func fetchCategories() async -> [CategoryResponse] {
-        (try? await api.request("/api/categories")) ?? []
-    }
 }
 
 // MARK: - Debt row
 
 private struct DebtRow: View {
     let debt: DebtEntry
+    let onTap: () -> Void
     let onSettle: () async -> Void
 
     private var owesMe: Bool { debt.direction == "owes_me" }
@@ -334,7 +289,7 @@ private struct DebtRow: View {
                 Button {
                     Task { await onSettle() }
                 } label: {
-                    Text("Settle")
+                    Text("Settle all")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
@@ -348,40 +303,8 @@ private struct DebtRow: View {
         .padding(14)
         .background(Color.thukSurfaceHi)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}
-
-// MARK: - Category pill
-
-private struct CategoryPill: View {
-    let category: CategoryResponse
-    let onDelete: () async -> Void
-    @State private var showDeleteConfirm = false
-
-    var body: some View {
-        VStack(spacing: 6) {
-            CategoryIcon(name: category.name, hexColor: category.color, size: 32)
-            Text(category.name)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.thukSecondary)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(Color.thukSurfaceHi)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .contextMenu {
-            if !category.isDefault {
-                Button(role: .destructive) {
-                    showDeleteConfirm = true
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                }
-            }
-        }
-        .confirmationDialog("Delete \(category.name)?", isPresented: $showDeleteConfirm) {
-            Button("Delete", role: .destructive) { Task { await onDelete() } }
-        }
+        .contentShape(Rectangle())
+        .onTapGesture { onTap() }
     }
 }
 
@@ -453,113 +376,4 @@ private struct ShareSheet: UIViewControllerRepresentable {
         UIActivityViewController(activityItems: [url], applicationActivities: nil)
     }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
-}
-
-// MARK: - Add category sheet
-
-private struct AddCategoryView: View {
-    let onSave: () async -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var selectedColor = "6366F1"
-    @State private var isLoading = false
-    @State private var errorMessage: String?
-    private let api = APIClient.shared
-
-    private let palette = [
-        "F97316", "38BDF8", "A78BFA", "FBBF24",
-        "F472B6", "34D399", "9CA3AF", "6366F1",
-        "EF4444", "14B8A6",
-    ]
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                Color.thukBG.ignoresSafeArea()
-                VStack(spacing: 20) {
-                    // Preview
-                    CategoryIcon(name: name.isEmpty ? "Tag" : name, hexColor: selectedColor, size: 52)
-                        .padding(.top, 24)
-
-                    // Name
-                    HStack(spacing: 12) {
-                        Image(systemName: "tag")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Color.thukSecondary)
-                        TextField("Category name", text: $name)
-                            .font(.system(size: 16))
-                            .foregroundStyle(.white)
-                            .autocorrectionDisabled()
-                    }
-                    .padding(16)
-                    .background(Color.thukSurface)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 20)
-
-                    // Color picker
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Color")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Color.thukSecondary)
-                            .padding(.horizontal, 20)
-
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {
-                            ForEach(palette, id: \.self) { hex in
-                                Circle()
-                                    .fill(Color(hex: hex))
-                                    .frame(width: 40, height: 40)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(.white, lineWidth: selectedColor == hex ? 2 : 0)
-                                    )
-                                    .scaleEffect(selectedColor == hex ? 1.1 : 1)
-                                    .onTapGesture {
-                                        withAnimation(.spring(duration: 0.2)) {
-                                            selectedColor = hex
-                                        }
-                                    }
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                    }
-
-                    if let err = errorMessage {
-                        Text(err)
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.thukDanger)
-                    }
-
-                    Spacer()
-
-                    PrimaryButton(title: "Add Category", isLoading: isLoading) { save() }
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 24)
-                }
-            }
-            .navigationTitle("New Category")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.foregroundStyle(Color.thukSecondary)
-                }
-            }
-        }
-    }
-
-    private func save() {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { errorMessage = "Please enter a name."; return }
-        isLoading = true
-        errorMessage = nil
-        Task {
-            struct Body: Encodable { let name: String; let color: String }
-            let _: CategoryResponse? = try? await api.request(
-                "/api/categories", method: "POST",
-                body: Body(name: trimmed, color: "#\(selectedColor)")
-            )
-            await onSave()
-            isLoading = false
-            dismiss()
-        }
-    }
 }

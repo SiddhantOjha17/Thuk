@@ -122,6 +122,49 @@ struct DebtSummary: Codable {
     let debts: [DebtEntry]
 }
 
+/// A single, non-aggregated debt row — used to pick one for a partial payment.
+struct DebtItemResponse: Codable, Identifiable {
+    let id: UUID
+    let personName: String
+    let amount: Decimal
+    let currency: String
+    let direction: String
+    let isSettled: Bool
+    let createdAt: Date
+    let description: String?
+}
+
+struct DebtPayment: Encodable {
+    let amount: Decimal
+}
+
+// MARK: - Recurring expenses
+
+enum RecurringCadence: String, Codable, CaseIterable, Identifiable {
+    case weekly, monthly, yearly
+    var id: String { rawValue }
+    var displayName: String { rawValue.capitalized }
+}
+
+struct RecurringExpenseResponse: Codable, Identifiable {
+    let id: UUID
+    let amount: Decimal
+    let currency: String
+    let description: String
+    let cadence: RecurringCadence
+    let nextRunDate: Date
+    let isActive: Bool
+    var category: CategoryResponse?
+}
+
+struct RecurringExpenseCreate: Encodable {
+    let amount: Decimal
+    let currency: String
+    let description: String
+    let cadence: RecurringCadence
+    var categoryId: UUID? = nil
+}
+
 // MARK: - Analytics
 
 struct CategoryAmount: Codable, Identifiable {
@@ -161,6 +204,42 @@ struct AnalyticsDaily: Codable {
 struct ChatResponse: Codable {
     let response: String
     let expenseId: UUID?
+    let importResult: ImportResult?
+}
+
+// MARK: - Import cards
+
+/// Rows read from a screenshot, or a single expense still needing a category.
+struct ImportResult: Codable, Identifiable {
+    let id: UUID
+    let createdAt: Date
+    let rows: [ImportRow]
+}
+
+struct ImportRow: Codable, Identifiable {
+    var id: Int { rowId }
+    let rowId: Int
+    let status: String   // "saved" | "skipped" | "removed"
+    let skipReason: String?
+    let amount: Decimal?
+    let currency: String
+    let expenseDate: Date
+    let merchant: String?
+    let category: CategoryResponse?
+    let needsCategory: Bool
+    let suggestedCategoryId: UUID?
+    let expenseId: UUID?
+
+    var skipDescription: String {
+        switch skipReason {
+        case "duplicate":    "Already added"
+        case "received":     "Money received"
+        case "failed":       "Payment failed"
+        case "pending":      "Payment pending"
+        case "own_transfer": "Own transfer or card bill"
+        default:             "Couldn't read amount"
+        }
+    }
 }
 
 // MARK: - API Error
@@ -168,6 +247,7 @@ struct ChatResponse: Codable {
 enum APIError: LocalizedError {
     case unauthorized
     case conflict(String)
+    case rejected(String)
     case notFound
     case serverError(Int)
     case decodingFailed(Error)
@@ -178,6 +258,7 @@ enum APIError: LocalizedError {
         switch self {
         case .unauthorized:       return "Session expired. Please log in again."
         case .conflict(let msg):  return msg
+        case .rejected(let msg):  return msg
         case .notFound:           return "Not found."
         case .serverError(let c): return "Server error (\(c))."
         case .decodingFailed:     return "Unexpected server response."

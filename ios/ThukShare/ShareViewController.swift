@@ -22,7 +22,7 @@ final class ShareViewController: UIViewController {
 
     fileprivate enum UploadState {
         case uploading
-        case success
+        case success(String)
         case error(String)
     }
 
@@ -96,24 +96,29 @@ final class ShareViewController: UIViewController {
             return
         }
 
+        let uploadId = UUID()   // the same id on retry, so nothing is saved twice
+
         // 3. Upload — access tokens expire after 15 min, so refresh once on 401
         // (the main app refreshes on its own schedule, but the extension can run
         // long after the app was last opened, so its cached token may be stale)
         do {
+            let summary: String
             do {
-                try await uploadImage(imageData, token: token)
+                summary = try await uploadImage(imageData, token: token, uploadId: uploadId)
             } catch UploadError.unauthorized {
                 guard let refreshed = try? await refreshAccessToken() else {
                     uploadState = .error("Session expired. Open Thuk to sign in again.")
                     return
                 }
                 token = refreshed
-                try await uploadImage(imageData, token: token)
+                summary = try await uploadImage(imageData, token: token, uploadId: uploadId)
             }
-            uploadState = .success
+            uploadState = .success(summary)
             // Auto-dismiss after showing success briefly
-            try? await Task.sleep(for: .seconds(1.5))
+            try? await Task.sleep(for: .seconds(3))
             finish()
+        } catch UploadError.rejected(let message) {
+            uploadState = .error(message)
         } catch {
             uploadState = .error("Upload failed. Try again from the app.")
         }
@@ -164,16 +169,24 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    private func uploadImage(_ data: Data, token: String) async throws {
+    /// Uploads the image and returns a one-line summary of what was imported.
+    private func uploadImage(_ data: Data, token: String, uploadId: UUID) async throws -> String {
         let url      = kBaseURL.appendingPathComponent("/api/chat/image")
         let boundary = UUID().uuidString
 
         var request        = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.timeoutInterval = 120
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
 
+        let dateFormat = DateFormatter()
+        dateFormat.dateFormat = "yyyy-MM-dd"
+
         var body = Data()
+        for (name, value) in ["upload_id": uploadId.uuidString, "local_date": dateFormat.string(from: .now)] {
+            body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n")
+        }
         body.append("--\(boundary)\r\n")
         body.append("Content-Disposition: form-data; name=\"file\"; filename=\"receipt.jpg\"\r\n")
         body.append("Content-Type: image/jpeg\r\n\r\n")
@@ -181,15 +194,40 @@ final class ShareViewController: UIViewController {
         body.append("\r\n--\(boundary)--\r\n")
         request.httpBody = body
 
-        let (_, response) = try await URLSession.shared.data(for: request)
+        let (responseData, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         if http.statusCode == 401 { throw UploadError.unauthorized }
+        if http.statusCode == 422,
+           let error = try? JSONDecoder().decode([String: String].self, from: responseData),
+           let detail = error["detail"] {
+            throw UploadError.rejected(detail)
+        }
         guard 200..<300 ~= http.statusCode else { throw URLError(.badServerResponse) }
+        return Self.summary(of: responseData)
+    }
+
+    private static func summary(of data: Data) -> String {
+        struct Response: Decodable {
+            struct Card: Decodable {
+                struct Row: Decodable { let status: String; let needs_category: Bool }
+                let rows: [Row]
+            }
+            let import_result: Card?
+        }
+        guard let rows = (try? JSONDecoder().decode(Response.self, from: data))?.import_result?.rows
+        else { return "Expense logged successfully" }
+
+        let added = rows.filter { $0.status == "saved" }
+        let unsure = added.filter(\.needs_category).count
+        if added.isEmpty { return "Nothing new. Open Thuk to review." }
+        if unsure == 0 { return "\(added.count) added" }
+        return "\(added.count) added, \(unsure) to categorise. Open Thuk."
     }
 }
 
 private enum UploadError: Error {
     case unauthorized
+    case rejected(String)
 }
 
 // MARK: - Gesture delegate (only dismiss on background tap, not card tap)
@@ -312,7 +350,7 @@ private struct ShareCard: View {
     private var subtitle: String {
         switch state {
         case .uploading: "Extracting transaction details"
-        case .success:   "Expense logged successfully"
+        case .success(let summary): summary
         case .error(let msg): msg
         }
     }

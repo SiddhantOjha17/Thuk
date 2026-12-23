@@ -11,6 +11,7 @@ from app.api import (
     debts,
     expenses,
     export,
+    imports,
     me,
     recurring,
 )
@@ -26,3 +27,4 @@ router.include_router(debts.router, prefix="/api/debts", tags=["debts"])
 router.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"])
 router.include_router(export.router, prefix="/api/export", tags=["export"])
 router.include_router(recurring.router, prefix="/api/recurring", tags=["recurring"])
+router.include_router(imports.router, prefix="/api/imports", tags=["imports"])

@@ -102,6 +102,7 @@ def format_amount(amount: Decimal, currency: str = "INR") -> str:
     if currency == "INR":
         # Indian number system: 1,00,000 format
         amount_int = int(amount)
+        paise = f"{amount:.2f}".split(".")[1]  # shown only when there are any
         amount_str = str(amount_int)
         if len(amount_str) > 3:
             last_three = amount_str[-3:]
@@ -113,6 +114,6 @@ def format_amount(amount: Decimal, currency: str = "INR") -> str:
             if remaining:
                 formatted.insert(0, remaining)
             amount_str = ",".join(formatted) + "," + last_three
-        return f"{symbol}{amount_str}"
+        return f"{symbol}{amount_str}" + (f".{paise}" if paise != "00" else "")
     else:
         return f"{symbol}{amount:,.2f}"

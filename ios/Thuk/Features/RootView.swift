@@ -2,7 +2,9 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(APIClient.self) private var api
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab = 0
+    @State private var chat = ChatViewModel()
 
     var selectedTabBinding: Binding<Int> {
         Binding(get: { selectedTab }, set: { selectedTab = $0 })
@@ -16,6 +18,7 @@ struct RootView: View {
 
             ChatView()
                 .tabItem { Label("Chat",     systemImage: "bubble.left") }
+                .badge(chat.pendingCategoryCount)
                 .tag(1)
 
             ExpenseListView()
@@ -32,5 +35,10 @@ struct RootView: View {
         }
         .toolbarBackground(Color.thukSurface, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
+        .environment(chat)
+        .task { await chat.loadOpenImports() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await chat.loadOpenImports() } }
+        }
     }
 }

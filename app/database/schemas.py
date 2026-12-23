@@ -60,6 +60,11 @@ class CategoryCreate(BaseModel):
     color: str | None = None  # hex color, e.g. "#F97316"
 
 
+class CategoryUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    color: str | None = None
+
+
 class CategoryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -231,7 +236,34 @@ class ChatMessageRequest(BaseModel):
     text: str = Field(min_length=1, max_length=1500)
 
 
+class ImportRowResponse(BaseModel):
+    row_id: int
+    status: Literal["saved", "skipped", "removed"]
+    # "unreadable" | "failed" | "pending" | "received" | "own_transfer" | "duplicate"
+    skip_reason: str | None = None
+    amount: DecimalNumber | None
+    currency: str
+    expense_date: date
+    merchant: str | None
+    category: CategoryResponse | None = None
+    needs_category: bool = False
+    suggested_category_id: uuid.UUID | None = None
+    expense_id: uuid.UUID | None = None
+
+
+class ImportResponse(BaseModel):
+    id: uuid.UUID
+    created_at: datetime
+    rows: list[ImportRowResponse]
+
+
+class ImportCategoryAssign(BaseModel):
+    category_id: uuid.UUID
+
+
 class ChatResponse(BaseModel):
     response: str
     # Optional: populated when chat results in an expense being created/edited
     expense_id: uuid.UUID | None = None
+    # Set when there is a card to show: a screenshot import, or a category to pick
+    import_result: ImportResponse | None = None

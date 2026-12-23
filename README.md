@@ -12,7 +12,7 @@ Log expenses by typing, talking, or sharing a screenshot. Splits, budgets, analy
 
 - **Chat:** "500 for lunch" or "1200 dinner split with Rahul and Priya"
 - **Voice:** Hold mic → speak → logs automatically
-- **Screenshot:** Share any bank SMS or receipt → extracts and logs the transaction
+- **Screenshot:** Share a GPay, bank or receipt screenshot → every transaction is added, duplicates and money received are skipped, and unsure categories are one tap on a card
 - **Analytics:** Spend by category, daily chart, month-over-month
 - **Splits & debts:** Track who owes what, settle with one tap
 - **Budget:** Set a monthly limit, get warned when close
